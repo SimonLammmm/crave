@@ -1,7 +1,7 @@
 #### Version ####
 # See CHANGELOG.md for the full history.
-CRAVE_VERSION <- "6.0.1"
-CRAVE_UPDATED <- "2026-11-11"
+CRAVE_VERSION <- "6.0.2"
+CRAVE_UPDATED <- "2026-12-03"
 
 # Retained for backwards compatibility with any deployer customisations that
 # referenced these names directly.
@@ -231,6 +231,91 @@ CRAVE_METHOD_NAMES <- names(CRAVE_METHODS)
 methodName <- function(id) {
   out <- names(CRAVE_METHODS)[match(id, unname(CRAVE_METHODS))]
   out
+}
+
+#### What each method reports ####
+# The `stat` table has five value columns and not every method fills them.
+# Chronos fits a gene effect and estimates no significance at all; a manual
+# analysis supplies a score and one p-value for it, which exorcise writes to
+# the one-sided column matching the sign of that score.
+#
+# This is declared here rather than inferred from the data on purpose. Exorcise
+# 3.1.10 writes NULL where a method reports nothing, but every database built
+# before it carries a copy of the score or the p-value in those columns
+# instead, and they look like perfectly good FDRs. Masking by method means
+# CRAVE reports the same thing on either, and says so rather than quietly
+# finding no hits.
+CRAVE_STAT_COLUMNS <- c("score", "fdr", "fdr10", "pos_p", "neg_p")
+
+CRAVE_METHOD_REPORTS <- list(
+  MAGeCK  = c("score", "fdr", "fdr10", "pos_p", "neg_p"),
+  DrugZ   = c("score", "fdr", "fdr10", "pos_p", "neg_p"),
+  Chronos = c("score"),
+  Manual  = c("score", "pos_p", "neg_p")
+)
+
+# What to call the significance statistic each method reports: an FDR where one
+# was computed, an uncorrected p-value where only that was supplied, and
+# nothing at all where the method estimates neither.
+CRAVE_SIG_LABELS <- c(MAGeCK = "FDR", DrugZ = "FDR",
+                      Chronos = NA_character_, Manual = "p-value")
+
+# The names those statistics go by in the sidebar. "FDR" is also what every
+# saved session made before 6.0.2 calls it.
+CRAVE_SIG_STAT_NAMES <- unique(CRAVE_SIG_LABELS[!is.na(CRAVE_SIG_LABELS)])
+
+#' The name of a method's significance statistic, NA if it reports none.
+sigLabel <- function(method) {
+  if (length(method) == 0) return(NA_character_)
+  unname(CRAVE_SIG_LABELS[match(method, names(CRAVE_SIG_LABELS))])
+}
+
+#' Does every named method report a significance statistic?
+hasSig <- function(method) {
+  length(method) > 0 && !any(is.na(sigLabel(method)))
+}
+
+#' The methods that report one, for inputs that need it.
+methodsWithSig <- function() {
+  names(CRAVE_SIG_LABELS)[!is.na(CRAVE_SIG_LABELS)]
+}
+
+#' The cutoff statistics an analysis can offer for the given method.
+#'
+#' @param keys The statistics this analysis supports at all, in the order it
+#'   offers them. "Significance" stands for whichever one the method reports,
+#'   and drops out for a method that reports none.
+statChoices <- function(method, keys = c("Score", "Significance", "Rank")) {
+  out <- character(0)
+  for (k in keys) {
+    if (identical(k, "Significance")) {
+      if (hasSig(method)) out <- c(out, unique(sigLabel(method)))
+    } else {
+      out <- c(out, k)
+    }
+  }
+  out
+}
+
+#' Reduce a statistic name to the key the analyses switch on.
+#'
+#' The sidebar names each method's significance statistic as that method
+#' reports it, and the analyses all treat it the same way: smaller is stronger,
+#' and the cutoff is an upper bound. Anything unrecognised is returned as it
+#' came, so a switch() default still catches it.
+statKey <- function(stat) {
+  stat <- stat %||% "Score"
+  if (length(stat) != 1 || is.na(stat)) return("Score")
+  if (stat %in% CRAVE_SIG_STAT_NAMES) "Significance" else stat
+}
+
+#' The message to show when an analysis is asked for a statistic the chosen
+#' method does not report.
+noSigMessage <- function(method, stat) {
+  paste0(method, " reports no ", tolower(stat %||% "significance statistic"),
+         ", so there is nothing to threshold on.\nChoose Score or Rank, or a ",
+         "method that estimates significance (",
+         paste(methodsWithSig(), collapse = ", "), ").")
 }
 
 #### Limits ####

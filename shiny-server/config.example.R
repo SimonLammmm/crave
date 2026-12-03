@@ -9,7 +9,9 @@
 # `path` is the absolute path of the directory containing CRAVE format datasets
 # containing a database.db file. If using docker compose, this is the absolute path
 # in the Docker container, specified in docker-compose.yml
-# Set `guides` = TRUE if you also have a guideLibrary.db file.
+# Set `guides` = TRUE if you also have a guideLibrary.db file. That adds the
+# Guides tab, and a libraries.txt.gz beside it adds the Libraries tab; README
+# says what the two files hold and what builds them.
 # Most users will leave this FALSE.
 # Set `citation_from_id` = TRUE if you want to dynamically generate citations
 # from experiment IDs.

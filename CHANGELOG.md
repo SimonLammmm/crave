@@ -1,5 +1,80 @@
 # Changelog
 
+## 6.0.2 — 2026-12-03
+
+### Fixed
+
+- **An FDR was reported for methods that never computed one.** The `stat` table
+  has five value columns -- `score`, `fdr`, `fdr10`, `pos_p`, `neg_p` -- and the
+  database build filled all five for every method. Chronos estimates no
+  significance at all, so its gene effect was copied into the four significance
+  columns, and a manual analysis's single p-value was copied into all four of
+  its own. CRAVE read those copies as FDRs, because nothing said they were not:
+  in both datasets to hand, all five columns held the identical value in 200,000
+  of 200,000 sampled Chronos rows.
+
+  What that meant on screen: a Chronos volcano plotted the gene effect against
+  itself, and an FDR cutoff of 0.05 on a Chronos screen selected every gene
+  whose effect happened to be below 0.05 -- on the Overlap, ROC, Gene query,
+  Heatmap, Network, Reduce, Enrichment and Pendragonator analyses alike, and in
+  the Data download's `FDR` column.
+
+- **CRAVE now decides what to believe by method.** `CRAVE_METHOD_REPORTS` in
+  `R/01_constants.R` declares which columns each method genuinely fills, and
+  `fetchStat()` blanks the rest on the way out of the database. It is declared
+  rather than inferred so that it is right on a database of either vintage:
+  exorcise 3.1.10 writes NULL where a method reports nothing, and every database
+  built before it carries the copies.
+
+- The analyses now threshold on one derived column, `sigstat`: the FDR where a
+  method computed one, the supplied p-value where that is all there is, and NA
+  where the method estimates neither. It is named on screen as its method
+  reports it, so a manual analysis says "p-value" where it used to say "FDR".
+
+### Changed
+
+- **The Statistic picker follows the Method picker.** It offers FDR for MAGeCK
+  and DrugZ, p-value for a manual analysis, and neither for Chronos, so a
+  cutoff cannot be set on a statistic that does not exist. A selection that
+  still means something survives the change: FDR becomes p-value rather than
+  resetting to Score. A key saved by an earlier version restores the same way.
+
+- **An analysis asked for a statistic its method does not report says so.** It
+  used to report no hits and suggest relaxing the cutoff, which no amount of
+  relaxing would fix. The Volcano plot offers only the methods that estimate
+  significance, as it always did, but now derives that list rather than naming
+  it.
+
+- **The Rank plot and the Biplot no longer require an FDR.** Both plot scores,
+  and both dropped every gene whose FDR was missing, so under the fix above
+  they would have emptied for the methods that report none. They now require a
+  score and show a significance statistic alongside it only where there is one.
+
+- The Data download's `FDR` column is empty for Chronos and for manual
+  analyses, where it used to carry a copy of the score or the p-value. A manual
+  analysis's p-value is still exported, in the upper- or lower-tail column
+  matching the direction of its score.
+
+### Documentation
+
+- **The two optional dataset files are documented at last.** `guideLibrary.db`
+  and `libraries.txt.gz` have been read by CRAVE for as long as the Guides and
+  Libraries tabs have existed, but nothing said what they were or where they
+  came from: `config.example.R` named one of them in passing and the README not
+  at all. README now says what each holds, what turns the tabs on, and that
+  `exorcise-guides` builds both from a directory of exorcised libraries.
+- **What CRAVE requires of those files is written down**, under Implementation
+  notes: the eleven columns of the Libraries tab, the nine of the `guideLibrary`
+  table, the three columns whose values must come from a fixed list to be
+  reachable from the sidebar, and the two indexes that have to be in the
+  database already, since it is opened read-only and nothing here builds them.
+  No code changed; this records behaviour that was already there.
+- The `guides` comment in `config.example.R` now points at that section, and
+  notes that `libraries.txt.gz` is what adds the Libraries tab.
+- **Three README links were written backwards** — `(Exorcise)[url]` rather than
+  `[Exorcise](url)` — so the two Exorcise links and the DDRcs one rendered as
+  literal text instead of links. Fixed.
+
 ## 6.0.1 — 2026-11-13
 
 ### Fixed

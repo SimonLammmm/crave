@@ -165,21 +165,35 @@ addRanks <- function(df, by = "comparison") {
   as_tibble(dt)
 }
 
+#' Refuse an analysis asked to threshold on a statistic its method never reports.
+#'
+#' Returns NULL when the combination is workable, and the result to show when it
+#' is not. Checked up front because every downstream symptom -- no hits, an
+#' empty matrix, a sweep over an all-NA column -- reads as "the cutoff was too
+#' strict", and no amount of relaxing a cutoff fixes a statistic that is not
+#' there.
+sigGuard <- function(method, stat) {
+  if (!identical(statKey(stat), "Significance") || hasSig(method)) return(NULL)
+  msgResult(noSigMessage(method, stat))
+}
+
 #' Logical mask of rows that count as hits under the given statistic and cutoff.
 #'
-#' NA statistics are never hits.
+#' NA statistics are never hits, which includes a method that reports no
+#' significance statistic at all: `sigstat` is NA throughout for Chronos, so a
+#' significance cutoff selects nothing rather than selecting on the score under
+#' another name. The analyses say so before they get here; this is the floor.
 hitMask <- function(df, stat, cutoff) {
   n <- nrow(df)
   if (n == 0) return(logical(0))
   cutoff <- asNumericOr(cutoff, NA_real_)
   if (is.na(cutoff)) return(rep(FALSE, n))
-  stat <- stat %||% "Score"
   out <- switch(
-    stat,
-    Score = !is.na(df$score) & abs(df$score) >= abs(cutoff),
-    FDR   = !is.na(df$fdr)   & df$fdr <= cutoff,
-    Rank  = (!is.na(df$rank1) & df$rank1 <= cutoff) |
-            (!is.na(df$rank2) & df$rank2 <= cutoff),
+    statKey(stat),
+    Score        = !is.na(df$score) & abs(df$score) >= abs(cutoff),
+    Significance = !is.na(df$sigstat) & df$sigstat <= cutoff,
+    Rank         = (!is.na(df$rank1) & df$rank1 <= cutoff) |
+                   (!is.na(df$rank2) & df$rank2 <= cutoff),
     rep(FALSE, n)
   )
   out[is.na(out)] <- FALSE
@@ -238,7 +252,8 @@ correlateHitData <- function(data, screens, genes, stat, cutoff, method,
   if (length(screens) == 0) return(list(status = "no_screens"))
 
   probe <- fetchStat(data, screens, genes, method, normalise = normalise) %>%
-    transmute(gene = gene_id, comparison = comparison_id, fdr = fdr, score = score) %>%
+    transmute(gene = gene_id, comparison = comparison_id,
+              sigstat = sigstat, score = score) %>%
     addRanks()
   include <- unique(probe$comparison[hitMask(probe, stat, cutoff)])
 
@@ -248,9 +263,13 @@ correlateHitData <- function(data, screens, genes, stat, cutoff, method,
   }
 
   fetched <- fetchStat(data, include, NULL, method, normalise = normalise) %>%
-    transmute(gene = gene_id, `Comparison ID` = comparison_id, fdr = fdr, score = score) %>%
+    transmute(gene = gene_id, `Comparison ID` = comparison_id,
+              sigstat = sigstat, score = score) %>%
     addRanks(by = "Comparison ID") %>%
-    filter(!is.na(fdr), !is.na(score), gene != "X") %>%
+    # A missing score means the gene was not measured. A missing significance
+    # statistic means the method does not report one, which is no reason to
+    # drop the gene -- doing so emptied every Chronos analysis here.
+    filter(!is.na(score), gene != "X") %>%
     left_join(data$comparisons, by = "Comparison ID")
 
   goi <- if (length(genes) > 0) genes else autoGoi(fetched, stat, cutoff, cap)
@@ -277,7 +296,8 @@ correlateWideScores <- function(data, screens, genes, stat, cutoff, method,
 
   if (length(genes) == 0) {
     ranked <- raw %>%
-      transmute(gene = gene_id, comparison = comparison_id, fdr = fdr, score = score) %>%
+      transmute(gene = gene_id, comparison = comparison_id,
+                sigstat = sigstat, score = score) %>%
       filter(gene != "X")
     gois <- if (isTRUE(applyCutoff)) {
       # addRanks() is only needed for a Rank cutoff, and it is a grouped rank over
@@ -587,10 +607,10 @@ setAnalysisFrame <- function(data, comparisonIds, method, stat, normalise = FALS
     ungroup()
 
   base$val <- switch(
-    stat,
-    Score = base$score,
-    FDR   = base$fdr,
-    Rank  = abs(base$rnk) - base$nn / 2,
+    statKey(stat),
+    Score        = base$score,
+    Significance = base$sigstat,
+    Rank         = abs(base$rnk) - base$nn / 2,
     base$score
   )
 
@@ -609,7 +629,8 @@ applyDirectionCutoff <- function(alldata, stat, cutoff, direction) {
   cutoff <- asNumericOr(cutoff, NA_real_)
   if (is.na(cutoff)) return(alldata %>% filter(FALSE))
 
-  out <- if (identical(stat, "Rank")) {
+  key <- statKey(stat)
+  out <- if (identical(key, "Rank")) {
     switch(direction %||% "",
       `Hypersensitivity hits` = alldata %>% filter(rank < max(rank) / 2),
       `Suppressing hits`      = alldata %>% filter(rank > max(rank) / 2),
@@ -623,10 +644,10 @@ applyDirectionCutoff <- function(alldata, stat, cutoff, direction) {
 
   topN <- max(1L, as.integer(round(cutoff, 0)))
   switch(
-    stat,
-    Score = out %>% filter(!is.na(value) & abs(value) >= abs(cutoff)),
-    FDR   = out %>% filter(!is.na(value) & value <= cutoff),
-    Rank  = out %>% slice_max(abs(value), n = topN, with_ties = FALSE),
+    key,
+    Score        = out %>% filter(!is.na(value) & abs(value) >= abs(cutoff)),
+    Significance = out %>% filter(!is.na(value) & value <= cutoff),
+    Rank         = out %>% slice_max(abs(value), n = topN, with_ties = FALSE),
     out
   )
 }

@@ -160,13 +160,17 @@ exploreUI <- function(id) {
             "Volcano plot", icon = icon("volcano"),
             plotPanelUI(
               ns("volcano"), "Volcano plot",
-              c("Generate a volcano plot of CRISPR score against FDR for one screen.",
+              c(paste("Generate a volcano plot of CRISPR score against significance",
+                      "for one screen."),
+                paste("Only the methods that estimate significance are offered:",
+                      "Chronos fits a gene effect and nothing to plot it against."),
                 methodLinks(chronos = FALSE)),
               controls = inputGrid(
                 selectizeInput(ns("volcano_contrast"), "Select a screen", choices = NULL,
                                options = list(placeholder = "Choose a screen")),
                 selectizeInput(ns("volcano_method"), "Method",
-                               choices = c("DrugZ", "MAGeCK", "Manual"))
+                               choices = intersect(c("DrugZ", CRAVE_METHOD_NAMES),
+                                                   methodsWithSig()))
               ),
               submitLabel = "Volcano plot", submitIcon = "volcano"
             )
@@ -176,7 +180,7 @@ exploreUI <- function(id) {
             "Rank plot", icon = icon("ranking-star"),
             plotPanelUI(
               ns("rank"), "Rank plot",
-              c("Generate a rank plot of CRISPR score against FDR for one screen.",
+              c("Generate a rank plot of CRISPR score against rank for one screen.",
                 methodLinks()),
               controls = inputGrid(
                 selectizeInput(ns("rank_contrast"), "Select a screen", choices = NULL,
@@ -323,6 +327,16 @@ exploreServer <- function(id, data, bus) {
       updateSelectizeInput(session, "genes", server = TRUE, choices = d$genes,
                            options = list(maxOptions = CRAVE_MAX_SELECTIZE_SERVER))
       resetSearchForm(d$comparisons)
+    })
+
+    # Each statistic picker follows the method beside it: the significance
+    # statistic is offered by the name its method reports it under, and a method
+    # that reports none does not offer one at all.
+    observeEvent(input$overlap_method, {
+      syncStatChoices(session, "overlap_stat", input$overlap_method, input$overlap_stat)
+    })
+    observeEvent(input$roc_method, {
+      syncStatChoices(session, "roc_stat", input$roc_method, input$roc_stat)
     })
 
     #### Gene selection ####
@@ -694,6 +708,14 @@ exploreServer <- function(id, data, bus) {
         )
         restoreInputs(session, st, stateIds, textStateIds,
                       serverChoices = serverChoices)
+        # restoreInputs() resends a selection but not a statistic picker's
+        # choices, and a key saved against one method can name a statistic the
+        # restored method does not offer. Resent here, from the key rather than
+        # from the live inputs, so the restore does not depend on which observer
+        # runs first -- and so a pre-6.0.2 key saying "FDR" lands on whatever
+        # that method calls its significance statistic.
+        syncStatChoices(session, "overlap_stat", st$overlap_method, st$overlap_stat)
+        syncStatChoices(session, "roc_stat", st$roc_method, st$roc_stat)
         customise$restore(st$`_customise`)
         selectRows(experimentsProxy, st$`_experiment_rows`)
         invisible(NULL)

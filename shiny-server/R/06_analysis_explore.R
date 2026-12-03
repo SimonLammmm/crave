@@ -50,6 +50,18 @@ plotVolcano <- function(data, contrast, method, goiGenes = character(0), opts = 
       length(method) != 1 || !nzchar(method)) {
     return(c(msgResult("Select a screen."), list(brush = NULL)))
   }
+  # A volcano is a score against a significance statistic, so a method that
+  # estimates none has no volcano. Chronos does not; saying so beats drawing
+  # its gene effect against itself, which is what a copied column did.
+  if (!hasSig(method)) {
+    return(c(msgResult(paste0(
+      method, " reports no significance statistic, so there is no volcano to draw.",
+      "\nUse the Rank plot, or a method that estimates one (",
+      paste(methodsWithSig(), collapse = ", "), ")."
+    )), list(brush = NULL)))
+  }
+  sigName <- sigLabel(method)
+
   ids <- comparisonIdsFor(data, contrast)
   raw <- fetchStat(data, ids, NULL, method)
   if (nrow(raw) == 0) {
@@ -58,29 +70,39 @@ plotVolcano <- function(data, contrast, method, goiGenes = character(0), opts = 
 
   style <- exploreStyle(opts)
   plotdata <- raw %>%
-    transmute(gene = gene_id, fdr = fdr, score = score) %>%
-    filter(!is.na(fdr), !is.na(score), gene != "X") %>%
+    transmute(gene = gene_id, sigstat = sigstat, score = score) %>%
+    filter(!is.na(sigstat), !is.na(score), gene != "X") %>%
     mutate(
       goi = if_else(gene %in% goiGenes, "Yes", "No"),
-      hovertext = paste0(gene, "\nScore: ", score, "\nFDR: ", fdr, "\nGOI?: ", goi)
+      hovertext = paste0(gene, "\nScore: ", score, "\n", sigName, ": ", sigstat,
+                         "\nGOI?: ", goi)
     ) %>%
     arrange(desc(goi), score)
 
+  if (nrow(plotdata) == 0) {
+    return(c(msgResult(paste0("No gene in this screen has both a score and a ",
+                              sigName, ".")), list(brush = NULL)))
+  }
+
   p <- explorePointPlot(
-    plotdata, "score", "fdr", style,
+    plotdata, "score", "sigstat", style,
     title  = contrastFormatter(contrast),
     xtitle = paste0(method, " score"),
-    ytitle = paste0(method, " FDR"),
+    ytitle = paste0(method, " ", sigName),
     xtype  = axisType(opts$x_axis_log, allow_log = FALSE, auto = "linear"),
     ytype  = axisType(opts$y_axis_log, allow_log = TRUE,  auto = "log"),
     yreverse = TRUE
   )
 
+  table <- plotdata %>%
+    transmute(Gene = gene, Score = score, Significance = sigstat, `GOI?` = goi)
+  names(table)[names(table) == "Significance"] <- sigName
+
   list(
     p = p,
-    plotdata = plotdata %>% transmute(Gene = gene, Score = score, FDR = fdr, `GOI?` = goi),
+    plotdata = table,
     height = style$height,
-    brush = plotdata %>% transmute(x = score, y = fdr, Gene = gene)
+    brush = plotdata %>% transmute(x = score, y = sigstat, Gene = gene)
   )
 }
 
@@ -97,15 +119,19 @@ plotRank <- function(data, contrast, method, goiGenes = character(0), opts = lis
     return(c(msgResult("No data for this screen with the selected method."), list(brush = NULL)))
   }
 
-  style <- exploreStyle(opts)
+  # A rank plot needs a score and nothing else, so it is drawn for every
+  # method. Requiring an FDR here emptied it for the methods that report none.
+  sigName <- sigLabel(method)
+  style   <- exploreStyle(opts)
   plotdata <- raw %>%
-    transmute(gene = gene_id, fdr = fdr, score = score) %>%
-    filter(!is.na(fdr), !is.na(score), gene != "X") %>%
+    transmute(gene = gene_id, sigstat = sigstat, score = score) %>%
+    filter(!is.na(score), gene != "X") %>%
     mutate(
       rank = rank(score, ties.method = "random"),
       goi  = if_else(gene %in% goiGenes, "Yes", "No"),
       hovertext = paste0(gene, "\nRank: ", rank, "\nScore: ", score,
-                         "\nFDR: ", fdr, "\nGOI?: ", goi)
+                         if (is.na(sigName)) "" else paste0("\n", sigName, ": ", sigstat),
+                         "\nGOI?: ", goi)
     ) %>%
     arrange(desc(goi), score)
 
@@ -118,10 +144,18 @@ plotRank <- function(data, contrast, method, goiGenes = character(0), opts = lis
     ytype  = axisType(opts$y_axis_log, allow_log = FALSE, auto = "linear")
   )
 
+  table <- if (is.na(sigName)) {
+    plotdata %>% transmute(Gene = gene, Rank = rank, Score = score, `GOI?` = goi)
+  } else {
+    out <- plotdata %>% transmute(Gene = gene, Rank = rank, Score = score,
+                                  Significance = sigstat, `GOI?` = goi)
+    names(out)[names(out) == "Significance"] <- sigName
+    out
+  }
+
   list(
     p = p,
-    plotdata = plotdata %>% transmute(Gene = gene, Rank = rank, Score = score,
-                                      FDR = fdr, `GOI?` = goi),
+    plotdata = table,
     height = style$height,
     brush = plotdata %>% transmute(x = rank, y = score, Gene = gene)
   )
@@ -140,22 +174,30 @@ plotBiplot <- function(data, contrastX, contrastY, methodX, methodY,
     return(c(msgResult("Select two screens."), list(brush = NULL)))
   }
 
+  # A biplot is score against score. The significance statistics ride along in
+  # the hover and the table where the methods report one; requiring them is
+  # what emptied the plot for a method that reports none.
+  sigNameX <- sigLabel(methodX)
+  sigNameY <- sigLabel(methodY)
+
   xs <- fetchStat(data, comparisonIdsFor(data, contrastX), NULL, methodX) %>%
-    transmute(gene = gene_id, fdrX = fdr, scoreX = score)
+    transmute(gene = gene_id, sigX = sigstat, scoreX = score)
   ys <- fetchStat(data, comparisonIdsFor(data, contrastY), NULL, methodY) %>%
-    transmute(gene = gene_id, fdrY = fdr, scoreY = score)
+    transmute(gene = gene_id, sigY = sigstat, scoreY = score)
 
   plotdata <- inner_join(xs, ys, by = "gene") %>%
-    filter(!is.na(fdrX), !is.na(scoreX), !is.na(fdrY), !is.na(scoreY),
+    filter(!is.na(scoreX), !is.na(scoreY),
            gene != "X", !grepl("Non-targeting", gene)) %>%
     mutate(
       goi = if_else(gene %in% goiGenes, "Yes", "No"),
       hovertext = paste0(
         gene,
         "\n", methodX, " score (x-axis): ", scoreX,
-        "\n", methodX, " FDR (x-axis): ",   fdrX,
+        if (is.na(sigNameX)) "" else paste0("\n", methodX, " ", sigNameX,
+                                            " (x-axis): ", sigX),
         "\n", methodY, " score (y-axis): ", scoreY,
-        "\n", methodY, " FDR (y-axis): ",   fdrY,
+        if (is.na(sigNameY)) "" else paste0("\n", methodY, " ", sigNameY,
+                                            " (y-axis): ", sigY),
         "\nGOI?: ", goi
       )
     )
@@ -197,17 +239,25 @@ plotBiplot <- function(data, contrastX, contrastY, methodX, methodY,
   brush <- plotdata %>% transmute(x = scoreX, y = scoreY, Gene = gene)
 
   table <- plotdata %>%
-    transmute(gene, scoreX, fdrX, scoreY, fdrY,
+    transmute(gene, scoreX, sigX, scoreY, sigY,
               delta = round(abs(scoreX - scoreY), 3),
               rmsd  = round(sqrt(abs(scoreX^2 - scoreY^2)), 3),
               goi) %>%
     arrange(desc(delta))
+  colX <- paste0(methodX, " ", if (is.na(sigNameX)) "significance" else sigNameX,
+                 ": ", contrastX)
+  colY <- paste0(methodY, " ", if (is.na(sigNameY)) "significance" else sigNameY,
+                 ": ", contrastY)
   names(table) <- c(
     "Gene",
-    paste0(methodX, " score: ", contrastX), paste0(methodX, " FDR: ", contrastX),
-    paste0(methodY, " score: ", contrastY), paste0(methodY, " FDR: ", contrastY),
+    paste0(methodX, " score: ", contrastX), colX,
+    paste0(methodY, " score: ", contrastY), colY,
     "Delta(score)", "RMSD(score)", "GOI?"
   )
+  # A method that reports no significance statistic contributes a column of NA,
+  # which says nothing; drop it rather than ship it.
+  if (is.na(sigNameX)) table[[colX]] <- NULL
+  if (is.na(sigNameY)) table[[colY]] <- NULL
 
   list(p = p, plotdata = table, height = style$height, brush = brush)
 }
@@ -220,6 +270,9 @@ plotBiplot <- function(data, contrastX, contrastY, methodX, methodY,
 #' @return list(p, plotdata, height, renderer) where renderer is "plotly" or "plot".
 plotOverlap <- function(data, contrasts, method, stat, cutoff, direction,
                         style = "Venn diagram") {
+  if (!is.null(sigGuard(method, stat))) {
+    return(c(msgResult(noSigMessage(method, stat)), list(renderer = "plotly")))
+  }
   ids <- comparisonIdsFor(data, contrasts)
   if (length(ids) < 2) {
     return(c(msgResult("Select two or more screens."), list(renderer = "plotly")))
@@ -293,13 +346,15 @@ plotOverlap <- function(data, contrasts, method, stat, cutoff, direction,
 rocSweepKey <- function(df, stat, direction) {
   down <- identical(direction, "Hypersensitivity hits")
   up   <- identical(direction, "Suppressing hits")
-  if (identical(stat, "FDR")) {
-    # An FDR carries no direction of its own, so on a directed question a gene scored
-    # the wrong way is ordered by how confidently it went the wrong way: 1 is the
-    # hinge where the two directions meet and neither is evidence of anything.
+  key  <- statKey(stat)
+  if (identical(key, "Significance")) {
+    # A significance statistic carries no direction of its own, so on a directed
+    # question a gene scored the wrong way is ordered by how confidently it went the
+    # wrong way: 1 is the hinge where the two directions meet and neither is evidence
+    # of anything.
     wrong <- if (down) df$score > 0 else if (up) df$score < 0 else rep(FALSE, nrow(df))
-    ifelse(!is.na(wrong) & wrong, 2 - df$fdr, df$fdr)
-  } else if (identical(stat, "Rank")) {
+    ifelse(!is.na(wrong) & wrong, 2 - df$sigstat, df$sigstat)
+  } else if (identical(key, "Rank")) {
     if (down) df$rank1 else if (up) df$rank2 else pmin(df$rank1, df$rank2)
   } else {
     if (down) df$score else if (up) -df$score else -abs(df$score)
@@ -349,6 +404,21 @@ rocAuc <- function(curve) {
   sum(diff(curve$fpr) * (head(curve$tpr, -1) + tail(curve$tpr, -1)) / 2)
 }
 
+#' The gene-level sweep tables of every screen, as one table.
+#'
+#' The significance column is named as the method reports it, and left out
+#' entirely by a method that reports none rather than shipped full of NA.
+rocGeneTable <- function(sweeps, method) {
+  out <- bind_rows(lapply(sweeps, function(s) s$genes))
+  sigName <- sigLabel(method)
+  if (is.na(sigName)) {
+    out$Significance <- NULL
+  } else {
+    names(out)[names(out) == "Significance"] <- sigName
+  }
+  out
+}
+
 plotRoc <- function(data, baseContrast, headContrasts, method, stat, cutoff, direction) {
   if (length(baseContrast) < 1 || !nzchar(baseContrast[1])) {
     return(msgResult("Please select a base screen."))
@@ -360,6 +430,11 @@ plotRoc <- function(data, baseContrast, headContrasts, method, stat, cutoff, dir
     return(msgResult("The base screen must not also appear in the query screens."))
   }
   if (is.na(asNumericOr(cutoff, NA_real_))) return(msgResult("The cutoff must be a number."))
+  # The hit definition is the base screen's, so a significance cutoff needs a method
+  # that estimates significance. Without this the sweep runs over an all-NA column
+  # and reports that the cutoff was too strict, which no amount of relaxing fixes.
+  guard <- sigGuard(method, stat)
+  if (!is.null(guard)) return(guard)
 
   # The statistic, the cutoff and the direction define the positives, and they do that
   # in the base screen alone. Applied to a query screen as well they would delete
@@ -412,7 +487,7 @@ plotRoc <- function(data, baseContrast, headContrasts, method, stat, cutoff, dir
         Contrast       = screen,
         `Gene symbol`  = this$gene_id,
         Score          = this$score,
-        FDR            = this$fdr,
+        Significance   = this$sigstat,
         `Hit in base`  = this$gene_id %in% baseGenes,
         # Rounded where the rest of the app rounds, at the point of reporting. Six
         # figures still rebuild the AUC to within a part in a million.
@@ -462,7 +537,7 @@ plotRoc <- function(data, baseContrast, headContrasts, method, stat, cutoff, dir
     # recovered and in what order, so the curve and the AUC can both be rebuilt from
     # it -- the trapezoid over (FPR, Recall) down these rows is the AUC on the plot --
     # and the hit set can be read off the flagged rows.
-    plotdata = bind_rows(lapply(sweeps, function(s) s$genes)),
+    plotdata = rocGeneTable(sweeps, method),
     height = 900
   )
 }

@@ -170,6 +170,24 @@ extLinkTight <- function(href, label) {
 }
 
 #' Prose naming the analysis methods available, as raw HTML.
+#' Keep a statistic picker in step with the method picker beside it.
+#'
+#' Each method's significance statistic is offered by the name that method
+#' reports it under -- an FDR, or a supplied p-value -- and a method that
+#' reports none offers no significance statistic at all, so the control cannot
+#' ask for a column that is empty. A selection that still means something after
+#' the change is kept: FDR becomes p-value rather than resetting to Score.
+syncStatChoices <- function(session, statInput, method, selected = NULL,
+                            keys = c("Score", "Significance", "Rank")) {
+  choices <- statChoices(method, keys)
+  if (length(choices) == 0) return(invisible(NULL))
+  wanted <- statKey(selected %||% choices[1])
+  match  <- choices[vapply(choices, statKey, character(1)) == wanted]
+  updateSelectizeInput(session, statInput, choices = choices,
+                       selected = if (length(match)) match[1] else choices[1])
+  invisible(NULL)
+}
+
 methodLinks <- function(chronos = TRUE) {
   paste0(
     "Choose between <a href=\"", DOI_DRUGZ, "\" target=\"_blank\">DrugZ</a>, ",
