@@ -55,6 +55,26 @@
   analysis's p-value is still exported, in the upper- or lower-tail column
   matching the direction of its score.
 
+### Documentation
+
+- **The two optional dataset files are documented at last.** `guideLibrary.db`
+  and `libraries.txt.gz` have been read by CRAVE for as long as the Guides and
+  Libraries tabs have existed, but nothing said what they were or where they
+  came from: `config.example.R` named one of them in passing and the README not
+  at all. README now says what each holds, what turns the tabs on, and that
+  `exorcise-guides` builds both from a directory of exorcised libraries.
+- **What CRAVE requires of those files is written down**, under Implementation
+  notes: the eleven columns of the Libraries tab, the nine of the `guideLibrary`
+  table, the three columns whose values must come from a fixed list to be
+  reachable from the sidebar, and the two indexes that have to be in the
+  database already, since it is opened read-only and nothing here builds them.
+  No code changed; this records behaviour that was already there.
+- The `guides` comment in `config.example.R` now points at that section, and
+  notes that `libraries.txt.gz` is what adds the Libraries tab.
+- **Three README links were written backwards** — `(Exorcise)[url]` rather than
+  `[Exorcise](url)` — so the two Exorcise links and the DDRcs one rendered as
+  literal text instead of links. Fixed.
+
 ## 6.0.1 — 2026-11-13
 
 ### Fixed
