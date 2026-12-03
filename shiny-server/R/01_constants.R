@@ -1,7 +1,7 @@
 #### Version ####
 # See CHANGELOG.md for the full history.
-CRAVE_VERSION <- "6.0.1"
-CRAVE_UPDATED <- "2026-11-11"
+CRAVE_VERSION <- "6.0.2"
+CRAVE_UPDATED <- "2026-12-03"
 
 # Retained for backwards compatibility with any deployer customisations that
 # referenced these names directly.
