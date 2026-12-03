@@ -470,6 +470,11 @@ loadCraveData <- function(datasets, exorcise_root = NULL, exorcise_docker = NULL
     DBI::dbGetQuery(cons[[1]], "SELECT * FROM stat LIMIT 0"),
     error = function(e) NULL
   )
+  # fetchStat() derives `sigstat`, so a zero-row result has to carry it as well
+  # or a caller selecting it on an empty query fails instead of getting nothing.
+  if (!is.null(statTemplate) && !("sigstat" %in% names(statTemplate))) {
+    statTemplate$sigstat <- numeric(0)
+  }
 
   guideFile <- Filter(Negate(is.null), lapply(loaded, `[[`, "guideLibrary"))
   libsFile  <- Filter(Negate(is.null), lapply(loaded, `[[`, "libraries"))

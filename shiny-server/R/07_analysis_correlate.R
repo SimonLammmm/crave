@@ -13,6 +13,21 @@ correlateStyle <- function(opts) {
   )
 }
 
+#' Name a results table's significance column as its method reports it.
+#'
+#' A method that reports none contributes a column of NA, which says nothing, so
+#' it is dropped rather than shipped.
+nameSigColumn <- function(df, method, column = "Significance") {
+  if (!(column %in% names(df))) return(df)
+  sigName <- sigLabel(method)
+  if (length(sigName) != 1 || is.na(sigName)) {
+    df[[column]] <- NULL
+  } else {
+    names(df)[names(df) == column] <- sigName
+  }
+  df
+}
+
 #' Translate a correlateHitData() failure status into a rendered message.
 hitDataMessage <- function(res) {
   switch(
@@ -30,6 +45,8 @@ hitDataMessage <- function(res) {
 
 runGeneQuery <- function(data, screens, genes, stat, cutoff, method,
                         plotType = "Violin plot", normalise = FALSE, opts = list()) {
+  guard <- sigGuard(method, stat)
+  if (!is.null(guard)) return(guard)
   res <- correlateHitData(data, screens, genes, stat, cutoff, method,
                           normalise = normalise)
   if (!identical(res$status, "ok")) {
@@ -43,7 +60,7 @@ runGeneQuery <- function(data, screens, genes, stat, cutoff, method,
 
   p <- ggplot(plotdata, aes(
     y = score, x = FriendlyID,
-    fdr = fdr, score = score, rank_synth = rank1, rank_supp = rank2,
+    significance = sigstat, score = score, rank_synth = rank1, rank_supp = rank2,
     DaysDiff = `Days grown (diff)`, TreatmentDiff = `Treatment (diff)`,
     DoseDiff = `Dose (diff)`, KnockoutDiff = `Knockout (diff)`,
     CellLineDiff = `Cell line (diff)`, DaysRef = `Days grown (ref)`,
@@ -71,7 +88,8 @@ runGeneQuery <- function(data, screens, genes, stat, cutoff, method,
   displaydata <- plotdata %>%
     filter(goi) %>%
     select(-`Comparison ID`, -`Experiment ID`, -Contrast) %>%
-    relocate(Gene = gene, Contrast = FriendlyID, FDR = fdr, Score = score)
+    relocate(Gene = gene, Contrast = FriendlyID, Significance = sigstat, Score = score) %>%
+    nameSigColumn(method)
 
   list(
     p = ggplotly(p, height = style$height, width = style$width) %>%
@@ -94,6 +112,8 @@ runHeatmap <- function(data, screens, genes, stat, cutoff, method,
                            distMethod = CRAVE_DISTANCE_DEFAULT,
                            k = CRAVE_CLARA_K_DEFAULT,
                            normalise = FALSE, opts = list()) {
+  guard <- sigGuard(method, stat)
+  if (!is.null(guard)) return(guard)
   res <- correlateHitData(data, screens, genes, stat, cutoff, method,
                           normalise = normalise)
   if (!identical(res$status, "ok")) return(hitDataMessage(res))
@@ -148,7 +168,7 @@ runHeatmap <- function(data, screens, genes, stat, cutoff, method,
   }
 
   tileAes <- aes(
-    y = gene, x = FriendlyID, fdr = fdr, fill = score,
+    y = gene, x = FriendlyID, significance = sigstat, fill = score,
     rank_synth = rank1, rank_supp = rank2, label = sig,
     DaysDiff = `Days grown (diff)`, TreatmentDiff = `Treatment (diff)`,
     DoseDiff = `Dose (diff)`, KnockoutDiff = `Knockout (diff)`,
@@ -172,7 +192,8 @@ runHeatmap <- function(data, screens, genes, stat, cutoff, method,
 
   displaydata <- plotdata %>%
     select(-`Comparison ID`, -`Experiment ID`, -Contrast) %>%
-    relocate(Gene = gene, Contrast = FriendlyID, FDR = fdr, Score = score)
+    relocate(Gene = gene, Contrast = FriendlyID, Significance = sigstat, Score = score) %>%
+    nameSigColumn(method)
 
   list(
     p = ggplotly(p, height = style$height, width = style$width),
@@ -189,6 +210,8 @@ runAdjacency <- function(data, screens, genes, stat, cutoff, method,
                        distMethod = CRAVE_DISTANCE_DEFAULT,
                        k = CRAVE_CLARA_K_DEFAULT,
                        normalise = FALSE, opts = list()) {
+  guard <- sigGuard(method, stat)
+  if (!is.null(guard)) return(guard)
   if (length(screens) < 2) {
     return(msgResult("At least two screens are needed for a correlation heatmap."))
   }
@@ -262,6 +285,10 @@ runNetwork <- function(data, screens, genes, stat, cutoff, method,
                        communityResolution = CRAVE_COMMUNITY_RESOLUTION_DEFAULT,
                        membership = CRAVE_COMMUNITY_MEMBERSHIP_DEFAULT,
                        opts = list()) {
+  if (!is.null(sigGuard(method, stat))) {
+    return(list(p = msgNetwork(noSigMessage(method, stat)),
+                plotdata = tibble(), renderer = "visNetwork"))
+  }
   if (length(screens) < 2) {
     return(list(p = msgNetwork("At least two screens are needed for a network."),
                 plotdata = tibble(), renderer = "visNetwork"))
@@ -352,6 +379,8 @@ CRAVE_REDUCE_MIN_SCREENS <- c("UMAP" = 4L, "PCA" = 2L, "t-SNE" = 3L)
 runReduce <- function(data, screens, genes, stat, cutoff, method,
                       reduceMethod = CRAVE_REDUCE_DEFAULT,
                       normalise = FALSE, opts = list()) {
+  guard <- sigGuard(method, stat)
+  if (!is.null(guard)) return(guard)
   reduceMethod <- reduceMethod %||% CRAVE_REDUCE_DEFAULT
   if (!reduceMethod %in% CRAVE_REDUCE_METHODS) {
     return(msgResult(paste0("Unrecognised reduction method '", reduceMethod, "'.")))
@@ -509,6 +538,8 @@ runReduce <- function(data, screens, genes, stat, cutoff, method,
 
 runEnrichment <- function(data, screens, method, stat, cutoff, direction, tail,
                           compartments = FALSE, normalise = FALSE) {
+  guard <- sigGuard(method, stat)
+  if (!is.null(guard)) return(guard)
   if (nrow(data$ontology) == 0) {
     return(msgResult("No ontology is loaded for this dataset."))
   }
@@ -609,6 +640,8 @@ runEnrichment <- function(data, screens, method, stat, cutoff, direction, tail,
 #' axis has no plotly equivalent.
 runEnrichmentCompartments <- function(data, screens, method, stat, cutoff,
                                       direction, tail, normalise = FALSE) {
+  guard <- sigGuard(method, stat)
+  if (!is.null(guard)) return(guard)
   if (length(screens) > CRAVE_MAX_VENN_SETS) {
     return(c(msgResult(paste0(
       "Compartment enrichment is limited to ", CRAVE_MAX_VENN_SETS,
@@ -708,8 +741,13 @@ runPendragonator <- function(data, screens, genes, method, statName, n,
     return(tibble(Result = "No gene-level data found for the specified filters."))
   }
 
-  # Smaller is stronger: FDR directly, or the negated absolute score.
-  dt[, .stat := if (identical(statName, "FDR")) fdr else -abs(score)]
+  # Smaller is stronger: the significance statistic directly, or the negated
+  # absolute score.
+  useSig <- identical(statKey(statName), "Significance")
+  if (useSig && !hasSig(method)) {
+    return(tibble(Result = noSigMessage(method, statName)))
+  }
+  dt[, .stat := if (useSig) sigstat else -abs(score)]
   dt <- dt[!is.na(.stat)]
   if (nrow(dt) == 0) {
     return(tibble(Result = paste0("No usable ", statName, " values for the specified filters.")))
@@ -724,7 +762,7 @@ runPendragonator <- function(data, screens, genes, method, statName, n,
   as_tibble(dt) %>%
     left_join(data$comparisons, by = c("comparison_id" = "Comparison ID")) %>%
     transmute(
-      Gene = gene_id, Score = score, FDR = fdr,
+      Gene = gene_id, Score = score, Significance = sigstat,
       Method = methodName(analysis_type_id),
       Contrast,
       `Days grown (diff)`, `Treatment (diff)`, `Dose (diff)`,
@@ -732,7 +770,8 @@ runPendragonator <- function(data, screens, genes, method, statName, n,
       `Days grown (ref)`, `Treatment (ref)`, `Dose (ref)`,
       `Knockout (ref)`, `Cell line (ref)`,
       Library, Organism, Citation, Source
-    )
+    ) %>%
+    nameSigColumn(method)
 }
 
 #### Bulk download ####

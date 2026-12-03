@@ -56,7 +56,7 @@ correlateSidebarUI <- function(ns, caps = list()) {
     actionButton(ns("genes_clear"), "Clear genes", icon = icon("ban"), class = "btn-danger"),
     tags$br(), tags$br(),
     selectizeInput(ns("stat"), "Statistic", choices = c("Score", "FDR", "Rank"),
-                   selected = "Score"),
+                   selected = "Score"),  # re-offered per method by syncStatChoices()
     numericInput(ns("cutoff"), "Cutoff", value = defaults_gq_cutoff_selected),
     selectizeInput(ns("method"), "Method", choices = CRAVE_METHOD_NAMES,
                    selected = "DrugZ"),
@@ -68,8 +68,9 @@ correlateSidebarUI <- function(ns, caps = list()) {
     ),
     tags$p(tags$em(
       "Gives every screen the same score distribution, using the screens selected",
-      "below as the reference. Gene rankings within a screen are unchanged, so FDR",
-      "and rank cutoffs behave the same; score cutoffs apply to normalised scores."
+      "below as the reference. Gene rankings within a screen are unchanged, so",
+      "significance and rank cutoffs behave the same; score cutoffs apply to",
+      "normalised scores."
     ), style = "font-size: 85%"),
     tags$p(tags$strong("Experiment")),
     do.call(inputGrid, lapply(experimentFields, filterInput)),
@@ -416,6 +417,16 @@ correlateServer <- function(id, data, bus) {
     customise <- customiseServer("customise", CORRELATE_CUSTOMISE_FIELDS, CORRELATE_DEFAULTS)
     opts <- reactive(customise$values())
 
+    # Every statistic picker on this tab follows the one method picker in the
+    # sidebar: the significance statistic is offered by the name its method
+    # reports it under, and not at all by a method that reports none.
+    observeEvent(input$method, {
+      syncStatChoices(session, "stat", input$method, input$stat)
+      syncStatChoices(session, "enr_stat", input$method, input$enr_stat)
+      syncStatChoices(session, "pdg_stat", input$method, input$pdg_stat,
+                      keys = c("Score", "Significance"))
+    })
+
     #### Initialisation ####
     observeEvent(data(), {
       d <- data()
@@ -750,6 +761,14 @@ correlateServer <- function(id, data, bus) {
         }
         restoreInputs(session, st, stateIds, textStateIds, sliderStateIds,
                       switchStateIds, numericStateIds, serverChoices)
+        # As in the Explore module: the statistic pickers are resent from the
+        # key, so a restore does not race the method observer, and a pre-6.0.2
+        # key saying "FDR" lands on whatever the restored method calls its
+        # significance statistic.
+        syncStatChoices(session, "stat", st$method, st$stat)
+        syncStatChoices(session, "enr_stat", st$method, st$enr_stat)
+        syncStatChoices(session, "pdg_stat", st$method, st$pdg_stat,
+                        keys = c("Score", "Significance"))
         customise$restore(st$`_customise`)
         invisible(NULL)
       }

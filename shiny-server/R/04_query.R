@@ -22,6 +22,62 @@ methodCodes <- function(method) {
   unname(CRAVE_METHODS[m])
 }
 
+#' Blank the statistic columns a method does not report, and derive `sigstat`.
+#'
+#' `stat` has one set of value columns for every method, and the methods do not
+#' all fill them. Chronos estimates no significance; a manual analysis supplies
+#' a score and one p-value. Exorcise 3.1.10 writes NULL for what a method does
+#' not report, but a database built before it holds a copy of the score or the
+#' p-value there instead -- numbers that look like FDRs, sort like FDRs, and
+#' are not FDRs. CRAVE_METHOD_REPORTS says which columns to believe, so this is
+#' right on a database of either vintage.
+#'
+#' `sigstat` is the one column the analyses threshold on: the FDR where a
+#' method computed one, the supplied p-value where that is all there is, and NA
+#' where the method estimates neither. sigLabel() gives it its name on screen.
+#'
+#' Modifies `dt` by reference and returns it.
+applyMethodReports <- function(dt) {
+  if (!data.table::is.data.table(dt)) dt <- data.table::as.data.table(dt)
+  dt[, sigstat := NA_real_]
+  if (!("analysis_type_id" %in% names(dt))) return(dt)
+
+  present <- intersect(CRAVE_STAT_COLUMNS, names(dt))
+  # SQLite types values, not columns, so a column that is NULL in every row it
+  # fetched comes back logical. Masking it with NA_real_ would then fail on the
+  # type, and that is exactly the shape of a query answered by Chronos rows
+  # alone once exorcise writes NULLs.
+  for (col in present) {
+    if (!is.numeric(dt[[col]])) {
+      data.table::set(dt, j = col, value = as.numeric(dt[[col]]))
+    }
+  }
+
+  for (nm in names(CRAVE_METHODS)) {
+    rows <- which(dt$analysis_type_id == CRAVE_METHODS[[nm]])
+    if (length(rows) == 0) next
+    reported <- CRAVE_METHOD_REPORTS[[nm]] %||% CRAVE_STAT_COLUMNS
+
+    for (col in setdiff(present, reported)) {
+      data.table::set(dt, rows, col, NA_real_)
+    }
+
+    sig <- if ("fdr" %in% reported && "fdr" %in% present) {
+      dt$fdr[rows]
+    } else if (any(c("pos_p", "neg_p") %in% reported)) {
+      # Exactly one of the pair carries a supplied p-value -- the one for the
+      # direction the score points -- so the non-missing one is it.
+      pos <- if ("pos_p" %in% present) dt$pos_p[rows] else NA_real_
+      neg <- if ("neg_p" %in% present) dt$neg_p[rows] else NA_real_
+      ifelse(is.na(pos), neg, pos)
+    } else {
+      NA_real_
+    }
+    data.table::set(dt, rows, "sigstat", as.numeric(sig))
+  }
+  dt
+}
+
 #' Build one parameterised SELECT against the `stat` table.
 #'
 #' @return list(sql, params)
@@ -151,8 +207,14 @@ fetchStat <- function(data, comparison = NULL, gene = NULL, method = NULL,
     )
   }
 
+  # Only believe the columns each method actually reports, and derive the one
+  # the analyses threshold on. Before the rounding, so the rounding applies to
+  # what is kept.
+  fetched <- applyMethodReports(fetched)
+
   # Round once, at the end.
-  fetched[, `:=`(fdr = signif(fdr, 4), score = round(score, 4))]
+  fetched[, `:=`(fdr = signif(fdr, 4), sigstat = signif(sigstat, 4),
+                 score = round(score, 4))]
   log_info(paste0("Statistics query returned ", nrow(fetched), " rows."))
   as_tibble(fetched)
 }
