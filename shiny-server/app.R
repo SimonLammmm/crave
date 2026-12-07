@@ -53,6 +53,13 @@ config <- loaded$config
 for (w in loaded$warnings) log_warn(w)
 for (e in loaded$errors)   log_error(e)
 
+# Before anything reads a guard rail or asks whether downloads are offered. The
+# analyses take their limits at call time, but the sidebar help quotes two of them
+# in text built once, when craveUI() runs below, and every download button is
+# decided there too, so a setting applied any later would be absent from what the
+# page says and shows.
+if (!is.null(config)) applyCraveSettings(config)
+
 craveData <- NULL
 if (length(loaded$errors) == 0) {
   stage(paste0("Loading ", length(config$datasets), " dataset(s) ..."))

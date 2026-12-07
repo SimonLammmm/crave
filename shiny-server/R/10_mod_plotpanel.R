@@ -27,9 +27,16 @@ plotPanelUI <- function(id, title, description = character(0), controls = NULL,
     tags$br(),
     if (tableFirst) tagList(tableBlock, tags$br(), plotBlock)
     else            tagList(plotBlock,  tags$br(), tableBlock),
-    tags$br(),
-    downloadButton(ns("downloadPlot"), "Download plot", icon = icon("download")),
-    downloadButton(ns("downloadData"), "Download data", icon = icon("download"))
+    # Both exports go when the deployment has withheld downloads, and the rule
+    # that separated them from the table goes with them. The plot is not spared
+    # for being a picture: a plotly or visNetwork figure is saved as
+    # self-contained HTML, which embeds the values it draws, so leaving it would
+    # leave the numbers reachable by the longer route.
+    if (craveDownloadsEnabled()) tagList(
+      tags$br(),
+      downloadButton(ns("downloadPlot"), "Download plot", icon = icon("download")),
+      downloadButton(ns("downloadData"), "Download data", icon = icon("download"))
+    ) else NULL
   )
 }
 
@@ -81,28 +88,35 @@ plotPanelServer <- function(id, compute, busyMessage = "Working...", onResult = 
       options = list(scrollX = TRUE, pageLength = 25)
     )
 
-    output$downloadData <- downloadHandler(
-      filename = function() paste0(id, ".csv"),
-      content  = function(f) data.table::fwrite(result()$plotdata %||% tibble(), f, sep = ",")
-    )
+    # Neither handler is registered when downloads are off, rather than left
+    # behind a button that is no longer drawn: a downloadHandler stays reachable
+    # by its output id for as long as the session lives. The plot handler is in
+    # here because saveWidget(selfcontained = TRUE) embeds the values the figure
+    # draws, so an HTML export is the data by another name.
+    if (craveDownloadsEnabled()) {
+      output$downloadData <- downloadHandler(
+        filename = function() paste0(id, ".csv"),
+        content  = function(f) data.table::fwrite(result()$plotdata %||% tibble(), f, sep = ",")
+      )
 
-    output$downloadPlot <- downloadHandler(
-      filename = function() {
-        switch(result()$renderer %||% "plotly",
-               plot = paste0(id, ".png"),
-               none = paste0(id, ".txt"),
-               paste0(id, ".html"))
-      },
-      content = function(f) {
-        res <- result()
-        switch(
-          res$renderer %||% "plotly",
-          plot = ggplot2::ggsave(f, plot = res$p, width = 12, height = 8, dpi = 150),
-          none = writeLines("This analysis produces a table only.", f),
-          htmlwidgets::saveWidget(res$p, f, selfcontained = TRUE)
-        )
-      }
-    )
+      output$downloadPlot <- downloadHandler(
+        filename = function() {
+          switch(result()$renderer %||% "plotly",
+                 plot = paste0(id, ".png"),
+                 none = paste0(id, ".txt"),
+                 paste0(id, ".html"))
+        },
+        content = function(f) {
+          res <- result()
+          switch(
+            res$renderer %||% "plotly",
+            plot = ggplot2::ggsave(f, plot = res$p, width = 12, height = 8, dpi = 150),
+            none = writeLines("This analysis produces a table only.", f),
+            htmlwidgets::saveWidget(res$p, f, selfcontained = TRUE)
+          )
+        }
+      )
+    }
 
     if (!is.null(onResult)) {
       observeEvent(result(), onResult(result()))

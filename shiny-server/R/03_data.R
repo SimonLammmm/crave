@@ -526,9 +526,12 @@ loadCraveData <- function(datasets, exorcise_root = NULL, exorcise_docker = NULL
           "no configured dataset directory is writable", "."))
     }
   }
-  # Nothing to detect for Pendragonator: it is a view of data already loaded, so
-  # the config flag is the whole of it.
-  out$caps$pendragonator <- !identical(config$enable_pendragonator, FALSE)
+  # Nothing to detect for Pendragonator or Data download: both are views of data
+  # already loaded, so the config flag is the whole of it. Withholding Data
+  # download hides the one tab that exports whole screens; the Download data
+  # button on each plot tab still exports what that plot drew.
+  out$caps$pendragonator  <- !identical(config$enable_pendragonator, FALSE)
+  out$caps$data_download  <- !identical(config$enable_data_download, FALSE)
   out$choices <- buildChoices(experiments, comparisons)
 
   log_info(paste0(

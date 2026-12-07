@@ -27,7 +27,11 @@ CRAVE_CONFIG_DEFAULTS <- list(
   # deployer who does want them has to say so rather than discover them.
   enable_submit         = FALSE,
   enable_manage         = FALSE,
-  enable_pendragonator  = TRUE
+  enable_pendragonator  = TRUE,
+  enable_data_download  = TRUE,
+  # Guard rails a deployment may move. Empty means every limit keeps the default
+  # in 01_constants.R; CRAVE_SETTABLE_LIMITS says which names are recognised.
+  limits                = list()
 )
 
 # Settings that belong to whatever launches the app, not to CRAVE. Recognised only
@@ -109,6 +113,35 @@ loadCraveConfig <- function(path = "config.R") {
     }
   }
 
+  # -- Limits -----------------------------------------------------------------
+  # Each entry is checked here and applied by applyCraveSettings() at start-up. A
+  # value that is not a usable number is dropped rather than taken: a limit of 0,
+  # NA or -1 would not loosen the guard rail, it would disable the analysis behind
+  # it, and a deployer who typed it meant neither.
+  if (!is.list(config$limits)) {
+    warnings <- c(warnings, paste0(
+      "`limits` must be a list, as in limits <- list(max_screens_download = 5000)",
+      ". Ignoring it, and using the default for every limit."))
+    config$limits <- list()
+  }
+  unknown <- setdiff(names(config$limits), names(CRAVE_SETTABLE_LIMITS))
+  if (length(unknown)) {
+    warnings <- c(warnings, paste0(
+      "`limits` sets ", paste(unknown, collapse = ", "), ", which CRAVE does not ",
+      "recognise and will ignore. The limits it can set are: ",
+      paste(names(CRAVE_SETTABLE_LIMITS), collapse = ", "), "."))
+    config$limits[unknown] <- NULL
+  }
+  for (nm in names(config$limits)) {
+    value <- config$limits[[nm]]
+    if (!is.numeric(value) || length(value) != 1L || is.na(value) || value < 1) {
+      warnings <- c(warnings, paste0(
+        "`limits$", nm, "` is not a single number of 1 or more, so it is ignored. ",
+        "Keeping the default of ", get(CRAVE_SETTABLE_LIMITS[[nm]]), "."))
+      config$limits[[nm]] <- NULL
+    }
+  }
+
   stale <- intersect(CRAVE_CONFIG_IGNORED, ls(env, all.names = FALSE))
   if (length(stale)) {
     warnings <- c(warnings, paste0(
@@ -162,4 +195,53 @@ loadCraveConfig <- function(path = "config.R") {
   }
 
   list(config = config, errors = errors, warnings = warnings)
+}
+
+
+#' Apply the settings that have to reach code which is never handed the config.
+#'
+#' Two of them. The limits: the constants in 01_constants.R are the defaults, and
+#' this rebinds the ones config.R sets, in the environment the codebase was
+#' sourced into -- the global environment under app.R's own loop, a private one
+#' under Shiny's R/ auto-loading, which is why the environment is taken from this
+#' function rather than named. Every use site reads its limit by name, the
+#' function arguments that default to one and the help text that quotes it
+#' included, so rebinding here reaches all of them, provided it runs before the
+#' UI is built.
+#'
+#' And whether data downloads are offered, which has to reach every download
+#' button in the app, most of them inside a shared plot panel that no module
+#' hands its capabilities to. craveDownloadsEnabled() in 02_utils.R is what reads
+#' it; the Correlate tab's own Data download sub-tab is gated through `caps`
+#' instead, since the tab list is assembled where `caps` is already in hand. Both
+#' are the one flag, enable_data_download, so they cannot disagree.
+#'
+#' Values come from config, never from what is currently set, so calling it twice
+#' applies the same settings rather than compounding them.
+#'
+#' @param config The validated config list from loadCraveConfig().
+#' @return The limits applied, invisibly.
+applyCraveSettings <- function(config) {
+  options(crave.data_downloads = !identical(config$enable_data_download, FALSE))
+  if (!craveDownloadsEnabled()) {
+    log_info(paste0(
+      "config.R disables data downloads. The Data download tab is withheld, and ",
+      "every Download data button with it."))
+  }
+
+  target <- environment(applyCraveSettings)
+  applied <- list()
+  for (nm in names(config$limits %||% list())) {
+    constant <- CRAVE_SETTABLE_LIMITS[[nm]]
+    if (is.null(constant)) next
+    was <- get(constant, envir = target)
+    now <- config$limits[[nm]]
+    applied[[nm]] <- now
+    if (isTRUE(as.numeric(was) == as.numeric(now))) next
+    assign(constant, now, envir = target)
+    log_info(paste0(
+      "config.R ", if (now > was) "raises " else "lowers ", nm, " to ", now,
+      " (default ", was, ")."))
+  }
+  invisible(applied)
 }

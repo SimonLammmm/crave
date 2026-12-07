@@ -101,7 +101,7 @@ notices_warning <- NULL
 notices_emergency <- NULL
 
 ## Features
-# Three parts of CRAVE a deployment can withhold.
+# Four parts of CRAVE a deployment can withhold.
 #
 # Submit lets a visitor upload a counts matrix and an experimental design
 # workbook, run MAGeCK, DrugZ and Chronos over them, and add the results to a
@@ -120,6 +120,62 @@ enable_manage <- FALSE
 # The Pendragonator sub-tab of Correlate, which ranks the strongest responding
 # genes across the screens a filter selects. Switch it off to withhold it.
 enable_pendragonator <- TRUE
+
+# Data downloads. FALSE withholds every export CRAVE offers of its own data: the
+# Data download sub-tab of Correlate, which exports every score for every screen
+# a filter selects; the "Download data" and "Download plot" buttons under every
+# analysis; and the download on the Guides tab. Each button goes and its handler
+# is never registered, so there is no URL left to ask for the file. Switch it off
+# to offer the analyses without handing out the data behind them.
+#
+# The figure export goes with the rest rather than being spared as a picture: a
+# plotly figure is saved as self-contained HTML, which embeds the values it
+# draws, so leaving it would leave the numbers reachable by the longer route.
+#
+# What it does not cover, deliberately:
+#  - The Exorcise tab returns the visitor's own uploaded sequences, annotated,
+#    and Submit returns the raw output of the analyses that visitor just ran.
+#    Neither is this portal's data.
+#  - Manage exports the dataset's own metadata, but it is an administrative tab
+#    that rewrites the dataset in place. Anyone you have given it to can already
+#    do more than download.
+#  - The Save/Load key holds a visitor's form settings, not results.
+#
+# And it is not an access control. CRAVE does not authenticate anyone, so this
+# withholds the convenient export, not the data: a determined visitor can still
+# read what the page draws. Put an authenticating proxy in front of a deployment
+# whose data is not meant to leave it.
+enable_data_download <- TRUE
+
+## Limits
+# The guard rails the analyses refuse to work past, and the only numbers in CRAVE
+# a deployment can move. Each has a default that suits a modest server; name one
+# here to change it, upwards as well as down. A value must be a single number of
+# 1 or more, and Inf means no limit at all. Anything else is ignored, with the
+# reason in the startup log, and that limit keeps its default.
+#
+#   max_screens_plot      120   screens one plot will draw before refusing
+#   max_screens_download  1000  screens one bulk download will fetch
+#   max_auto_goi          250   genes found automatically when the gene field is
+#                               left empty
+#   max_auto_goi_reduce   Inf   the same, for Reduce, which plots one point per
+#                               gene and so has no cap by default
+#   max_community_genes   2000  genes the Network tab will group into communities
+#
+# Raising one is your call and nothing here clamps it. They exist because each of
+# these costs memory and time on the server rather than on the visitor's machine,
+# and what suits a laptop is not what suits a 64 GB host: the figures below are
+# the conservative end. Raise them on a machine with room to spare, or on a
+# deployment only your own group can reach, and watch the first few large queries.
+#
+# Two numbers are deliberately not settable. The Venn diagram's seven-set ceiling
+# is what the drawing package can render, not a guard rail -- use the Upset plot
+# for more -- and the point at which long dropdown lists move to the browser is a
+# rendering detail rather than a limit on what an analysis will attempt.
+limits <- list(
+  # max_screens_download = 5000,
+  # max_screens_plot     = 240
+)
 
 ## Server options
 # Largest file a user may upload, in megabytes. Exorcise, Save/Load and -- where

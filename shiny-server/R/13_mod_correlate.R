@@ -125,7 +125,8 @@ correlateSidebarUI <- function(ns, caps = list()) {
     if (isTRUE(caps$pendragonator)) tags$p(
       tags$strong("Pendragonator"), "returns the top responding genes among",
       "your screens of interest and the conditions that generated them.") else NULL,
-    tags$p(tags$strong("Data download"), "lets you bulk download CRISPR scores.")
+    if (isTRUE(caps$data_download)) tags$p(
+      tags$strong("Data download"), "lets you bulk download CRISPR scores.") else NULL
   )
 }
 
@@ -210,6 +211,32 @@ correlateUI <- function(id, caps) {
           submitLabel = "Pendragonate", submitIcon = "dragon",
           tableFirst = TRUE
         )
+      )
+  } else NULL
+
+  # Data download is the other analysis a deployment may withhold on its own. A
+  # public portal may want the plots without handing out whole screens, so it is
+  # built here and spliced in below, and correlateServer() leaves its download
+  # handler unregistered when it is off.
+  downloadTab <- if (isTRUE(caps$data_download)) {
+      tabPanel(
+        "Data download", icon = icon("download"),
+        tags$br(),
+        tags$h4("Data download"),
+        tags$p("Bulk download CRISPR data."),
+        tags$p("Specify the file format by appending \".csv\" (comma-separated values)",
+               "or \".tsv\" (tab-separated values). Append \".gz\" for gzipped output."),
+        tags$p("Click \"Fetch\" to preview the output and then \"Download data\" to start the download."),
+        tags$br(),
+        textInput(ns("dl_filename"), "Filename", value = "export.tsv.gz"),
+        tags$br(),
+        actionButton(ns("dl_submit"), "Fetch", icon = icon("download"), class = "btn-success"),
+        tags$br(),
+        textOutput(ns("dl_console")),
+        tags$br(),
+        DTOutput(ns("dl_table")),
+        tags$br(),
+        downloadButton(ns("dl_download"), "Download data", icon = icon("download"))
       )
   } else NULL
 
@@ -384,25 +411,7 @@ correlateUI <- function(id, caps) {
 
           pendragonatorTab,
 
-          tabPanel(
-            "Data download", icon = icon("download"),
-            tags$br(),
-            tags$h4("Data download"),
-            tags$p("Bulk download CRISPR data."),
-            tags$p("Specify the file format by appending \".csv\" (comma-separated values)",
-                   "or \".tsv\" (tab-separated values). Append \".gz\" for gzipped output."),
-            tags$p("Click \"Fetch\" to preview the output and then \"Download data\" to start the download."),
-            tags$br(),
-            textInput(ns("dl_filename"), "Filename", value = "export.tsv.gz"),
-            tags$br(),
-            actionButton(ns("dl_submit"), "Fetch", icon = icon("download"), class = "btn-success"),
-            tags$br(),
-            textOutput(ns("dl_console")),
-            tags$br(),
-            DTOutput(ns("dl_table")),
-            tags$br(),
-            downloadButton(ns("dl_download"), "Download data", icon = icon("download"))
-          )
+          downloadTab
         )
       )
     )
@@ -411,7 +420,7 @@ correlateUI <- function(id, caps) {
 
 #### Server ####
 
-correlateServer <- function(id, data, bus) {
+correlateServer <- function(id, data, bus, caps = list()) {
   moduleServer(id, function(input, output, session) {
 
     customise <- customiseServer("customise", CORRELATE_CUSTOMISE_FIELDS, CORRELATE_DEFAULTS)
@@ -694,26 +703,32 @@ correlateServer <- function(id, data, bus) {
       })
 
     #### Data download ####
-    downloadResult <- eventReactive(input$dl_submit, {
-      withProgress(message = "Fetching data...", value = NULL, {
-        runBulkDownload(data(), screens(), input$dl_filename %||% "export.tsv.gz",
-                        normalise = normalise())
-      })
-    }, ignoreInit = TRUE)
+    # Registered only when the tab exists. A downloadHandler is reachable by its
+    # output id for as long as the session lives, whether or not anything on the
+    # page points at it, so a deployment that withheld the tab and kept the
+    # handler would be withholding the button and not the bulk export.
+    if (isTRUE(caps$data_download)) {
+      downloadResult <- eventReactive(input$dl_submit, {
+        withProgress(message = "Fetching data...", value = NULL, {
+          runBulkDownload(data(), screens(), input$dl_filename %||% "export.tsv.gz",
+                          normalise = normalise())
+        })
+      }, ignoreInit = TRUE)
 
-    output$dl_console <- renderText(downloadResult()$console)
-    output$dl_table <- renderDT(
-      utils::head(downloadResult()$table, 6),
-      server = TRUE, filter = "top", escape = FALSE,
-      options = list(scrollX = TRUE)
-    )
-    output$dl_download <- downloadHandler(
-      filename = function() downloadResult()$filename,
-      content  = function(f) {
-        res <- downloadResult()
-        data.table::fwrite(res$table, f, sep = res$delim)
-      }
-    )
+      output$dl_console <- renderText(downloadResult()$console)
+      output$dl_table <- renderDT(
+        utils::head(downloadResult()$table, 6),
+        server = TRUE, filter = "top", escape = FALSE,
+        options = list(scrollX = TRUE)
+      )
+      output$dl_download <- downloadHandler(
+        filename = function() downloadResult()$filename,
+        content  = function(f) {
+          res <- downloadResult()
+          data.table::fwrite(res$table, f, sep = res$delim)
+        }
+      )
+    }
 
     #### Save/Load ####
     stateIds <- c(

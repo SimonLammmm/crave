@@ -1,5 +1,67 @@
 # Changelog
 
+## 6.0.3 — unreleased
+
+### Added
+
+- **Data downloads can be withheld.** `enable_data_download <- FALSE` in config.R
+  removes every way CRAVE offers to download its data: the Data download sub-tab
+  of Correlate, which exports every score for every screen a filter selects; the
+  **Download data** and **Download plot** buttons under all twenty-four analyses;
+  and the download on the Guides tab. It is on by default, so a config that does
+  not mention it is unaffected.
+
+  The figure export is withheld with the rest rather than spared as a picture.
+  `htmlwidgets::saveWidget(selfcontained = TRUE)` embeds the values a figure
+  draws, so a plotly or visNetwork export is the plotted numbers by another
+  name, and leaving it would have left the data reachable by the longer route.
+  A deployment with the flag off offers no figure export either.
+
+  No handler is registered when the flag is off, rather than left live behind a
+  button that is no longer drawn: a `downloadHandler` is reachable by its output
+  id for as long as the session lives, whether or not anything on the page points
+  at it, so hiding only the button would be hiding only the button.
+
+  `craveDownloadsEnabled()` in `R/02_utils.R` is the single reader, set once from
+  config at start-up. The flag has to reach the shared plot panel, which no
+  module hands its capabilities to, and threading it instead would mean a new
+  argument on twenty-four call sites and two module signatures that want it for
+  nothing else.
+
+  Two things it deliberately leaves alone, each recorded where it is: the
+  Exorcise and Submit tabs, which hand a visitor back their own upload and the
+  output of the analyses they just ran; and Manage's metadata exports, which
+  belong to an administrative tab whose holder can already rewrite the dataset.
+  None of it is an access control: CRAVE authenticates nobody, so this withholds
+  the exports and not the data.
+
+- **Five guard rails are settable, upwards as well as down.** `limits` in
+  config.R may name any of `max_screens_plot`, `max_screens_download`,
+  `max_auto_goi`, `max_auto_goi_reduce` and `max_community_genes`, and the value
+  replaces the default for that deployment. Nothing clamps a value to the
+  default: these limits exist because each of these analyses costs memory and
+  time on the server, and the figures that suit a modest host are not the ones
+  that suit a large one, or that suit a deployment only one group can reach.
+  `Inf` means no limit at all.
+
+  A value that is not a single number of 1 or more is ignored, with the reason
+  in the startup log, and that limit keeps its default — 0, NA or a negative
+  number would not loosen a guard rail but disable the analysis behind it, which
+  is not what anyone typing one means. A name CRAVE cannot set is reported in
+  the same way rather than silently doing nothing.
+
+  `CRAVE_SETTABLE_LIMITS` in `R/01_constants.R` declares which constants are
+  settable and what config.R calls them, so the two lists cannot drift, and
+  `applyCraveSettings()` rebinds them at start-up, before the UI is built — the
+  sidebar help quotes two of the limits, so a value applied any later would be
+  absent from what the page says.
+
+  Two numbers are deliberately not settable. The Venn diagram's seven-set
+  ceiling is what ggVennDiagram can render rather than a guard rail, and the
+  Upset plot is what takes more; and the point at which a long dropdown moves
+  its choices to the browser tunes how a control renders, not what an analysis
+  will attempt.
+
 ## 6.0.2 — 2026-12-03
 
 ### Fixed

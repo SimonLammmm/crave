@@ -332,6 +332,30 @@ CRAVE_MAX_VENN_SETS        <- 7     # more sets than this cannot be drawn as a V
 CRAVE_MAX_SELECTIZE_SERVER <- 1000  # above this, push choices client-side
 CRAVE_SUMMARY_CHARS        <- 255   # truncate "screens found" text beyond this
 
+# Which of the limits above a deployment may change, and what config.R calls them.
+# Declared here so that the two names cannot drift: applyCraveSettings() in
+# 09_config.R rebinds the constant on the right from `limits` in config.R at
+# start-up, and nothing else decides what is settable.
+#
+# Every one of them can be raised as well as lowered, Inf included. The right
+# ceiling depends on the hardware and on who can reach the deployment, so nothing
+# here clamps a value to the default: a deployer who asks for more gets more, and
+# owns the consequences.
+#
+# CRAVE_MAX_VENN_SETS is deliberately absent. It is not a guard rail but a
+# property of ggVennDiagram, which draws at most seven sets, so raising it would
+# hand the drawing code a set count it cannot render. The Upset plot is what takes
+# more. CRAVE_MAX_SELECTIZE_SERVER and CRAVE_SUMMARY_CHARS are absent for the same
+# kind of reason: they tune how a control is rendered, not what an analysis will
+# attempt.
+CRAVE_SETTABLE_LIMITS <- c(
+  max_screens_plot     = "CRAVE_MAX_SCREENS_PLOT",
+  max_screens_download = "CRAVE_MAX_SCREENS_DOWNLOAD",
+  max_auto_goi         = "CRAVE_MAX_AUTO_GOI",
+  max_auto_goi_reduce  = "CRAVE_MAX_AUTO_GOI_REDUCE",
+  max_community_genes  = "CRAVE_COMMUNITY_MAX_GENES"
+)
+
 #### Correlate defaults ####
 defaults_gq_cutoff_choices  <- c(1e-30, 1e-20, 1e-15, 1e-10, 1e-9, 1e-8, 1e-7,
                                  1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 5e-2, 0.1, 0.25)
