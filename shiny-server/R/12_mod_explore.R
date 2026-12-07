@@ -11,7 +11,6 @@ COMPARISON_SEARCH_FIELDS <- list(
   list(id = "timepoint",      label = "Timepoint",          key = "Timepoint",          col = "Timepoint"),
   list(id = "organism",       label = "Species",            key = "Organism",           col = "Organism"),
   list(id = "source",         label = "Source",             key = "Source",             col = "Source"),
-  list(id = "endpoint",       label = "Endpoint",           key = "Endpoint",           col = "Endpoint"),
   list(id = "daysgrown_diff", label = "Days grown (diff)",  key = "Days grown (diff)",  col = "Days grown (diff)"),
   list(id = "daysgrown_ref",  label = "Days grown (ref)",   key = "Days grown (ref)",   col = "Days grown (ref)"),
   list(id = "treatment_diff", label = "Treatment (diff)",   key = "Treatment (diff)",   col = "Treatment (diff)"),
@@ -77,10 +76,10 @@ exploreSelectUI <- function(ns) {
                    selected = ANY_CHOICE, multiple = TRUE)
   }
   experimentFields <- Filter(function(f) f$id %in%
-    c("citation", "kind", "library", "timepoint", "organism", "source", "endpoint"),
+    c("citation", "kind", "library", "timepoint", "organism", "source"),
     COMPARISON_SEARCH_FIELDS)
   levelFields <- Filter(function(f) !(f$id %in%
-    c("citation", "kind", "library", "timepoint", "organism", "source", "endpoint")),
+    c("citation", "kind", "library", "timepoint", "organism", "source")),
     COMPARISON_SEARCH_FIELDS)
 
   list(

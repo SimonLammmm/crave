@@ -222,11 +222,6 @@ wrangleMetadata <- function(experiments, comparisons, ds) {
         grepl("[Ss]orted", Contrast)                             ~ "Cell sorting",
         grepl("^CRISPR", Contrast)                               ~ "CRISPR targeting"
       )),
-      Endpoint = factor(case_when(
-        grepl(" on gH2A.X", Contrast) ~ sub("^.+ on (.+?)(, .+?| at .+?| in .+?| under .+?| from .+?| to .+?)*$", "\\1", Contrast),
-        grepl(" on ", Contrast)       ~ toupper_first_initial(sub("^.+ on (.+?)(, .+?| at .+?| in .+?| under .+?| from .+?| to .+?)*$", "\\1", Contrast)),
-        TRUE                          ~ "Default"
-      )),
       Timepoint             = factor(Timepoint),
       `Days grown (diff)`   = factor(`Days grown`),
       `Dose (diff)`         = factor(Dose),
@@ -411,7 +406,6 @@ buildChoices <- function(experiments, comparisons) {
     Source              = "Source",
     Kind                = "Kind",
     Timepoint           = "Timepoint",
-    Endpoint            = "Endpoint",
     `Days grown (diff)` = "Days grown (diff)",
     `Days grown (ref)`  = "Days grown (ref)",
     `Treatment (diff)`  = "Treatment (diff)",

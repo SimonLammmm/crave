@@ -77,6 +77,27 @@
   its choices to the browser tunes how a control renders, not what an analysis
   will attempt.
 
+### Removed
+
+- **The Endpoint filter has gone from Select comparison.** It was never read
+  from the experimental design workbook: `Endpoint` was derived from the
+  contrast's own text, taking whatever followed " on " as the readout, so that a
+  contrast named like "sorted on gH2A.X" could be filtered by what was measured.
+  Nothing in any current dataset is named that way — across the two production
+  datasets and the example, 4,982 comparisons out of 4,982 derived the fallback
+  value, "Default" — so the filter offered exactly one choice and could not
+  narrow anything.
+
+  The column went with the filter, which also takes it out of the comparisons
+  table, where it was a column reading "Default" in every row. `toupper_first_initial()`
+  went too: deriving the endpoint was its only caller. `CRAVE_CACHE_VERSION` is
+  bumped to 5L, because a metadata cache written before this still holds the
+  column and the table shows every column it is not told to hide.
+
+  A key saved by CRAVE 4.x may name the old selector. `translateLegacyKey()`
+  walks the fields it knows rather than the fields the key carries, so such a key
+  still loads and the value is simply dropped.
+
 ## 6.0.2 — 2026-12-03
 
 ### Fixed

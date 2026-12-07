@@ -14,7 +14,11 @@ updated <- CRAVE_UPDATED
 # fingerprint is otherwise a function of the source files alone, so without this a
 # deployment that upgrades without touching its metadata would go on serving the
 # unmarked copies and the encoding fix would not take effect.
-CRAVE_CACHE_VERSION <- 4L
+# 5L in 6.0.3: the Endpoint column has gone from the wrangle. A cache written
+# before that still holds it, and the comparisons table shows every column it is
+# not told to hide, so without this an upgraded deployment would go on showing an
+# Endpoint column reading "Default" in every row.
+CRAVE_CACHE_VERSION <- 5L
 
 # Suppresses all whitespace around and inside a tag. Use it only where the very
 # next thing is punctuation, e.g. tags$strong("Correlate", .noWS = noWS), ", where".

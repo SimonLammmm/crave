@@ -128,12 +128,6 @@ contrastFormatter <- function(comparison) {
   paste0(formatBody(body), ": ", stem)
 }
 
-#' Capitalise the first character.
-toupper_first_initial <- function(x) {
-  substr(x, 1, 1) <- toupper(substr(x, 1, 1))
-  x
-}
-
 #' Evaluate an expression with a fixed random seed, then restore the RNG.
 #'
 #' Some algorithms need a seed to be reproducible, but a bare set.seed() makes the

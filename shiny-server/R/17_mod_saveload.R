@@ -17,7 +17,6 @@ LEGACY_KEY_MAP <- list(
     comparison_selector_kind = "sel_kind",
     comparison_selector_library = "sel_library",
     comparison_selector_timepoint = "sel_timepoint",
-    comparison_selector_endpoint = "sel_endpoint",
     comparison_selector_organism = "sel_organism",
     comparison_selector_source = "sel_source",
     comparison_selector_daysgrown_diff = "sel_daysgrown_diff",
