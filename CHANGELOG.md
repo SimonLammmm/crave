@@ -4,6 +4,21 @@
 
 ### Added
 
+- **The Home page says when the data was last updated.** A line under the
+  version now reads `Data last updated 2026-12-01 (CRAVE), 2026-11-05 (DDRcs).`
+  — one date per configured dataset, taken from the mtime of that dataset's
+  `database.db`. Each is named rather than reduced to a single date, because a
+  deployment serving several datasets updates them separately, and the question
+  the line answers is how current a particular set of screens is.
+
+  The date is read when the dataset is loaded rather than when the page is
+  drawn, so it describes the copy being served rather than whatever is on disk
+  at that moment. Submit, Manage and the Refresh tab all reload every dataset
+  after changing one, so the line follows a mid-session change without a
+  restart. A database whose mtime cannot be read is reported as `unknown`
+  rather than left out: a dataset missing from the line is indistinguishable
+  from one that was never configured.
+
 - **Data downloads can be withheld.** `enable_data_download <- FALSE` in config.R
   removes every way CRAVE offers to download its data: the Data download sub-tab
   of Correlate, which exports every score for every screen a filter selects; the

@@ -346,6 +346,11 @@ loadDataset <- function(ds, create_indexes = TRUE) {
     # directory when the Exorcise container is handed it. See datasetHostPath().
     path         = ds$path,
     hostpath     = ds$hostpath %||% ds$path,
+    # When the database this app is serving was last written, read once here
+    # rather than at render time: it describes the copy that was loaded, and a
+    # Submit or Manage run that rewrites the file also reloads every dataset, so
+    # the Home page follows it without stat-ing the disk on every visit.
+    updated      = file.mtime(file_data),
     con          = con,
     experiments  = cached$experiments,
     comparisons  = cached$comparisons,
@@ -492,10 +497,10 @@ loadCraveData <- function(datasets, exorcise_root = NULL, exorcise_docker = NULL
       libraries    = if (length(libsFile))  libsFile[[1]]  else NULL
     ),
     # Dataset specs, by name, for the tabs that write: path, host path, and whether
-    # the directory can actually be written to.
+    # the directory can actually be written to, plus the date the Home page shows.
     datasets = lapply(loaded, function(d) list(
       name = d$name, path = d$path, hostpath = d$hostpath,
-      writable = datasetWritable(d$path)
+      writable = datasetWritable(d$path), updated = d$updated
     )),
     caps = list(
       explore   = nrow(experiments) > 0,

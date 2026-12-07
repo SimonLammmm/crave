@@ -61,7 +61,7 @@ craveServer <- function(config, dataStore) {
     }
 
     #### Tabs ####
-    homeServer("home", caps, navigate)
+    homeServer("home", caps, navigate, data)
     correlateHandle <- correlateServer("correlate", data, bus, caps)
     exploreHandle   <- exploreServer("explore", data, bus)
 
