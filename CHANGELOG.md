@@ -77,6 +77,33 @@
   its choices to the browser tunes how a control renders, not what an analysis
   will attempt.
 
+### Changed
+
+- **The Essentials button now names genes the data actually carries.** The
+  prefilled list is Hart et al. 2017 Table S2. Forty-seven of its 684 symbols
+  have been retired since publication, so clicking **Essentials** filled the
+  box with names no library recognised and the not-found warning did the rest.
+  Each now appears under the symbol HGNC approves — `AARS` to `AARS1`, `PHB` to
+  `PHB1`, `GNB2L1` to `RACK1`, the ATP synthase subunits to their
+  `ATP5F1*`/`ATP5MG`/`ATP5PO` names, and so on.
+
+  The old symbol is kept alongside the new one wherever a library still uses
+  it, which is 45 of the 47: libraries of different vintages disagree, CRAVE
+  holds the two names as separate genes, and dropping the older one would
+  silently stop covering the screens annotated that way. `C1orf109`,
+  `SPATA5L1` and `WDR61` carry thousands of rows in both datasets under the old
+  name; the other 42 survive in one screen, Adeyemi & Elledge 2021, whose
+  library was annotated before the renames. Only `ATP5J2-PTCD1` and
+  `HIST2H2AA3`, which no library uses at all, are gone. The list is 729
+  entries, all of them attested in the external dataset and 687 in the
+  internal one, where before it was 684 entries attested 682 and 640.
+
+  Three symbols have no current HGNC name that any library here uses, so the
+  list keeps what the data has: `ZBTB8OS` rather than `TSLIG1`, `ZNF131` rather
+  than `ZBTB35`, and `NEPRO` rather than `RMP64` for `C3orf17`. `QARS` becomes
+  `QARS1` rather than `EPRS1` — HGNC records it under both, and Hart lists
+  `EPRS` separately, which takes `EPRS1`.
+
 ### Removed
 
 - **The Endpoint filter has gone from Select comparison.** It was never read
