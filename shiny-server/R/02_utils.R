@@ -128,12 +128,6 @@ contrastFormatter <- function(comparison) {
   paste0(formatBody(body), ": ", stem)
 }
 
-#' Capitalise the first character.
-toupper_first_initial <- function(x) {
-  substr(x, 1, 1) <- toupper(substr(x, 1, 1))
-  x
-}
-
 #' Evaluate an expression with a fixed random seed, then restore the RNG.
 #'
 #' Some algorithms need a seed to be reproducible, but a bare set.seed() makes the
@@ -258,6 +252,21 @@ axisType <- function(choice, allow_log = TRUE, auto = "linear") {
 # Each module declares its own input ids; these two helpers read and write them.
 
 #' Read a set of inputs into a plain list.
+#' Whether this deployment lets a visitor download data at all.
+#'
+#' Set once from config.R by applyCraveSettings(), and read wherever a download
+#' is offered. Deployment-wide and fixed for the life of the process, so it is
+#' read where it is needed rather than threaded through the modules: the
+#' alternative is a capabilities argument on plotPanelUI()'s twenty-four call
+#' sites and on two module signatures that want it for nothing else.
+#'
+#' TRUE unless config.R says otherwise, so a console session or a test that never
+#' applied a config behaves as the app does out of the box.
+craveDownloadsEnabled <- function() {
+  !identical(getOption("crave.data_downloads", TRUE), FALSE)
+}
+
+
 captureInputs <- function(input, ids) {
   out <- lapply(ids, function(i) input[[i]])
   names(out) <- ids

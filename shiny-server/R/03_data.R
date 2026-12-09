@@ -222,11 +222,6 @@ wrangleMetadata <- function(experiments, comparisons, ds) {
         grepl("[Ss]orted", Contrast)                             ~ "Cell sorting",
         grepl("^CRISPR", Contrast)                               ~ "CRISPR targeting"
       )),
-      Endpoint = factor(case_when(
-        grepl(" on gH2A.X", Contrast) ~ sub("^.+ on (.+?)(, .+?| at .+?| in .+?| under .+?| from .+?| to .+?)*$", "\\1", Contrast),
-        grepl(" on ", Contrast)       ~ toupper_first_initial(sub("^.+ on (.+?)(, .+?| at .+?| in .+?| under .+?| from .+?| to .+?)*$", "\\1", Contrast)),
-        TRUE                          ~ "Default"
-      )),
       Timepoint             = factor(Timepoint),
       `Days grown (diff)`   = factor(`Days grown`),
       `Dose (diff)`         = factor(Dose),
@@ -346,6 +341,11 @@ loadDataset <- function(ds, create_indexes = TRUE) {
     # directory when the Exorcise container is handed it. See datasetHostPath().
     path         = ds$path,
     hostpath     = ds$hostpath %||% ds$path,
+    # When the database this app is serving was last written, read once here
+    # rather than at render time: it describes the copy that was loaded, and a
+    # Submit or Manage run that rewrites the file also reloads every dataset, so
+    # the Home page follows it without stat-ing the disk on every visit.
+    updated      = file.mtime(file_data),
     con          = con,
     experiments  = cached$experiments,
     comparisons  = cached$comparisons,
@@ -406,7 +406,6 @@ buildChoices <- function(experiments, comparisons) {
     Source              = "Source",
     Kind                = "Kind",
     Timepoint           = "Timepoint",
-    Endpoint            = "Endpoint",
     `Days grown (diff)` = "Days grown (diff)",
     `Days grown (ref)`  = "Days grown (ref)",
     `Treatment (diff)`  = "Treatment (diff)",
@@ -492,10 +491,10 @@ loadCraveData <- function(datasets, exorcise_root = NULL, exorcise_docker = NULL
       libraries    = if (length(libsFile))  libsFile[[1]]  else NULL
     ),
     # Dataset specs, by name, for the tabs that write: path, host path, and whether
-    # the directory can actually be written to.
+    # the directory can actually be written to, plus the date the Home page shows.
     datasets = lapply(loaded, function(d) list(
       name = d$name, path = d$path, hostpath = d$hostpath,
-      writable = datasetWritable(d$path)
+      writable = datasetWritable(d$path), updated = d$updated
     )),
     caps = list(
       explore   = nrow(experiments) > 0,
@@ -526,9 +525,12 @@ loadCraveData <- function(datasets, exorcise_root = NULL, exorcise_docker = NULL
           "no configured dataset directory is writable", "."))
     }
   }
-  # Nothing to detect for Pendragonator: it is a view of data already loaded, so
-  # the config flag is the whole of it.
-  out$caps$pendragonator <- !identical(config$enable_pendragonator, FALSE)
+  # Nothing to detect for Pendragonator or Data download: both are views of data
+  # already loaded, so the config flag is the whole of it. Withholding Data
+  # download hides the one tab that exports whole screens; the Download data
+  # button on each plot tab still exports what that plot drew.
+  out$caps$pendragonator  <- !identical(config$enable_pendragonator, FALSE)
+  out$caps$data_download  <- !identical(config$enable_data_download, FALSE)
   out$choices <- buildChoices(experiments, comparisons)
 
   log_info(paste0(

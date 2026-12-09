@@ -1,5 +1,130 @@
 # Changelog
 
+## 6.0.3 — unreleased
+
+### Added
+
+- **The Home page says when the data was last updated.** A line under the
+  version now reads `Data last updated 2026-12-01 (CRAVE), 2026-11-05 (DDRcs).`
+  — one date per configured dataset, taken from the mtime of that dataset's
+  `database.db`. Each is named rather than reduced to a single date, because a
+  deployment serving several datasets updates them separately, and the question
+  the line answers is how current a particular set of screens is.
+
+  The date is read when the dataset is loaded rather than when the page is
+  drawn, so it describes the copy being served rather than whatever is on disk
+  at that moment. Submit, Manage and the Refresh tab all reload every dataset
+  after changing one, so the line follows a mid-session change without a
+  restart. A database whose mtime cannot be read is reported as `unknown`
+  rather than left out: a dataset missing from the line is indistinguishable
+  from one that was never configured.
+
+- **Data downloads can be withheld.** `enable_data_download <- FALSE` in config.R
+  removes every way CRAVE offers to download its data: the Data download sub-tab
+  of Correlate, which exports every score for every screen a filter selects; the
+  **Download data** and **Download plot** buttons under all twenty-four analyses;
+  and the download on the Guides tab. It is on by default, so a config that does
+  not mention it is unaffected.
+
+  The figure export is withheld with the rest rather than spared as a picture.
+  `htmlwidgets::saveWidget(selfcontained = TRUE)` embeds the values a figure
+  draws, so a plotly or visNetwork export is the plotted numbers by another
+  name, and leaving it would have left the data reachable by the longer route.
+  A deployment with the flag off offers no figure export either.
+
+  No handler is registered when the flag is off, rather than left live behind a
+  button that is no longer drawn: a `downloadHandler` is reachable by its output
+  id for as long as the session lives, whether or not anything on the page points
+  at it, so hiding only the button would be hiding only the button.
+
+  `craveDownloadsEnabled()` in `R/02_utils.R` is the single reader, set once from
+  config at start-up. The flag has to reach the shared plot panel, which no
+  module hands its capabilities to, and threading it instead would mean a new
+  argument on twenty-four call sites and two module signatures that want it for
+  nothing else.
+
+  Two things it deliberately leaves alone, each recorded where it is: the
+  Exorcise and Submit tabs, which hand a visitor back their own upload and the
+  output of the analyses they just ran; and Manage's metadata exports, which
+  belong to an administrative tab whose holder can already rewrite the dataset.
+  None of it is an access control: CRAVE authenticates nobody, so this withholds
+  the exports and not the data.
+
+- **Five guard rails are settable, upwards as well as down.** `limits` in
+  config.R may name any of `max_screens_plot`, `max_screens_download`,
+  `max_auto_goi`, `max_auto_goi_reduce` and `max_community_genes`, and the value
+  replaces the default for that deployment. Nothing clamps a value to the
+  default: these limits exist because each of these analyses costs memory and
+  time on the server, and the figures that suit a modest host are not the ones
+  that suit a large one, or that suit a deployment only one group can reach.
+  `Inf` means no limit at all.
+
+  A value that is not a single number of 1 or more is ignored, with the reason
+  in the startup log, and that limit keeps its default — 0, NA or a negative
+  number would not loosen a guard rail but disable the analysis behind it, which
+  is not what anyone typing one means. A name CRAVE cannot set is reported in
+  the same way rather than silently doing nothing.
+
+  `CRAVE_SETTABLE_LIMITS` in `R/01_constants.R` declares which constants are
+  settable and what config.R calls them, so the two lists cannot drift, and
+  `applyCraveSettings()` rebinds them at start-up, before the UI is built — the
+  sidebar help quotes two of the limits, so a value applied any later would be
+  absent from what the page says.
+
+  Two numbers are deliberately not settable. The Venn diagram's seven-set
+  ceiling is what ggVennDiagram can render rather than a guard rail, and the
+  Upset plot is what takes more; and the point at which a long dropdown moves
+  its choices to the browser tunes how a control renders, not what an analysis
+  will attempt.
+
+### Changed
+
+- **The Essentials button now names genes the data actually carries.** The
+  prefilled list is Hart et al. 2017 Table S2. Forty-seven of its 684 symbols
+  have been retired since publication, so clicking **Essentials** filled the
+  box with names no library recognised and the not-found warning did the rest.
+  Each now appears under the symbol HGNC approves — `AARS` to `AARS1`, `PHB` to
+  `PHB1`, `GNB2L1` to `RACK1`, the ATP synthase subunits to their
+  `ATP5F1*`/`ATP5MG`/`ATP5PO` names, and so on.
+
+  The old symbol is kept alongside the new one wherever a library still uses
+  it, which is 45 of the 47: libraries of different vintages disagree, CRAVE
+  holds the two names as separate genes, and dropping the older one would
+  silently stop covering the screens annotated that way. `C1orf109`,
+  `SPATA5L1` and `WDR61` carry thousands of rows in both datasets under the old
+  name; the other 42 survive in one screen, Adeyemi & Elledge 2021, whose
+  library was annotated before the renames. Only `ATP5J2-PTCD1` and
+  `HIST2H2AA3`, which no library uses at all, are gone. The list is 729
+  entries, all of them attested in the external dataset and 687 in the
+  internal one, where before it was 684 entries attested 682 and 640.
+
+  Three symbols have no current HGNC name that any library here uses, so the
+  list keeps what the data has: `ZBTB8OS` rather than `TSLIG1`, `ZNF131` rather
+  than `ZBTB35`, and `NEPRO` rather than `RMP64` for `C3orf17`. `QARS` becomes
+  `QARS1` rather than `EPRS1` — HGNC records it under both, and Hart lists
+  `EPRS` separately, which takes `EPRS1`.
+
+### Removed
+
+- **The Endpoint filter has gone from Select comparison.** It was never read
+  from the experimental design workbook: `Endpoint` was derived from the
+  contrast's own text, taking whatever followed " on " as the readout, so that a
+  contrast named like "sorted on gH2A.X" could be filtered by what was measured.
+  Nothing in any current dataset is named that way — across the two production
+  datasets and the example, 4,982 comparisons out of 4,982 derived the fallback
+  value, "Default" — so the filter offered exactly one choice and could not
+  narrow anything.
+
+  The column went with the filter, which also takes it out of the comparisons
+  table, where it was a column reading "Default" in every row. `toupper_first_initial()`
+  went too: deriving the endpoint was its only caller. `CRAVE_CACHE_VERSION` is
+  bumped to 5L, because a metadata cache written before this still holds the
+  column and the table shows every column it is not told to hide.
+
+  A key saved by CRAVE 4.x may name the old selector. `translateLegacyKey()`
+  walks the fields it knows rather than the fields the key carries, so such a key
+  still loads and the value is simply dropped.
+
 ## 6.0.2 — 2026-12-03
 
 ### Fixed

@@ -77,6 +77,9 @@ homeUI <- function(id, caps, config) {
       tags$h4("Application"),
       tags$p(paste0(config$portal_subtitle, ", this version ", CRAVE_VERSION,
                     ", last updated ", CRAVE_UPDATED, ".")),
+      # Rendered rather than written in, because Submit, Manage and the Refresh
+      # tab all reload the datasets mid-session and the date has to follow.
+      tags$p(textOutput(ns("dataUpdated"), inline = TRUE)),
       config$portal_footer,
       tags$br()
     )
@@ -86,8 +89,28 @@ homeUI <- function(id, caps, config) {
 #' Server for the Home tab.
 #'
 #' @param navigate Function(tabName) that switches the top-level tabset.
-homeServer <- function(id, caps, navigate) {
+#' @param data Reactive holding the app data object, for the dataset dates.
+homeServer <- function(id, caps, navigate, data) {
   moduleServer(id, function(input, output, session) {
+
+    # When each dataset's database.db was last written, one date per dataset and
+    # named, since a deployment may serve several that are updated separately. A
+    # dataset whose date cannot be read is said to be unknown rather than left
+    # out: a missing line is indistinguishable from a dataset that is not there.
+    output$dataUpdated <- renderText({
+      datasets <- data()$datasets
+      if (length(datasets) == 0) return("")
+      parts <- vapply(datasets, function(d) {
+        when <- d$updated
+        stamp <- if (is.null(when) || length(when) != 1L || is.na(when)) {
+          "unknown"
+        } else {
+          format(when, "%Y-%m-%d")
+        }
+        paste0(stamp, " (", d$name, ")")
+      }, character(1))
+      paste0("Data last updated ", paste(parts, collapse = ", "), ".")
+    })
     for (tab in c("Correlate", "Explore", "Guides", "Libraries", "Ontology",
                   "Exorcise", "Submit", "Manage")) {
       # `local` captures the loop variable; without it every button would jump to

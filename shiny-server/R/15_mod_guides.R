@@ -78,7 +78,8 @@ guidesUI <- function(id) {
         tags$br(), tags$br(),
         DTOutput(ns("table")),
         tags$br(),
-        downloadButton(ns("download"), "Download", icon = icon("download"))
+        if (craveDownloadsEnabled())
+          downloadButton(ns("download"), "Download", icon = icon("download")) else NULL
       )
     )
   )
@@ -151,10 +152,12 @@ guidesServer <- function(id, data, activeTab) {
       options = list(pageLength = 100, scrollX = TRUE)
     )
 
-    output$download <- downloadHandler(
-      filename = "guides.csv.gz",
-      content  = function(f) data.table::fwrite(result(), f, sep = ",")
-    )
+    if (craveDownloadsEnabled()) {
+      output$download <- downloadHandler(
+        filename = "guides.csv.gz",
+        content  = function(f) data.table::fwrite(result(), f, sep = ",")
+      )
+    }
 
     stateIds <- c(pickerIds, "geneclasses", "chromosomes", "chemistry")
 

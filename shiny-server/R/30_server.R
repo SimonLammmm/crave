@@ -61,8 +61,8 @@ craveServer <- function(config, dataStore) {
     }
 
     #### Tabs ####
-    homeServer("home", caps, navigate)
-    correlateHandle <- correlateServer("correlate", data, bus)
+    homeServer("home", caps, navigate, data)
+    correlateHandle <- correlateServer("correlate", data, bus, caps)
     exploreHandle   <- exploreServer("explore", data, bus)
 
     activeTab <- reactive(input$main)
